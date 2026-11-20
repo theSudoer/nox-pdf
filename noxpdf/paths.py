@@ -15,3 +15,9 @@ def signatures_dir():
     d = os.path.join(data_dir(), "signatures")
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def settings():
+    """App settings. NOXPDF_PROFILE gives tests their own store so they never touch the real one."""
+    from PySide6.QtCore import QSettings
+    return QSettings("NoxPDF", os.environ.get("NOXPDF_PROFILE", "NoxPDF"))

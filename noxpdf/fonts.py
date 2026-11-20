@@ -115,4 +115,12 @@ def qt_family(span_font: str) -> str:
     n = clean(span_font)
     n = re.split(r"[-,]", n)[0]
     n = re.sub(r"(PSMT|MT|PS)$", "", n)
-    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n) or "Arial"
+    n = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n) or "Arial"
+    base14 = {"times": "Times New Roman", "times roman": "Times New Roman", "helvetica": "Arial",
+              "courier": "Courier New", "symbol": "Symbol", "zapf dingbats": "Wingdings"}
+    n = base14.get(n.lower(), n)
+    from PySide6.QtGui import QFontDatabase
+    if n not in QFontDatabase.families():
+        low = span_font.lower()
+        n = "Times New Roman" if ("times" in low or "serif" in low and "sans" not in low) else             "Courier New" if ("courier" in low or "mono" in low) else "Arial"
+    return n

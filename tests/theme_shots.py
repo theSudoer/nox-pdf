@@ -2,6 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["NOXPDF_PROFILE"] = "NoxPDF-test"
 os.environ["QT_QPA_FONTDIR"] = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 from noxpdf import theme
 theme.set_palette(sys.argv[1])

@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 *.noxtmp
 tests/out/
+assets/readme/_work/

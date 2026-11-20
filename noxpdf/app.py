@@ -44,9 +44,9 @@ def main():
     if _forward_to_running(paths):
         return 0
 
-    from PySide6.QtCore import QSettings
     from . import theme
-    theme.set_palette(QSettings("NoxPDF", "NoxPDF").value("theme", "graphite"))
+    from .paths import settings
+    theme.set_palette(settings().value("theme", "graphite"))
     theme.apply(app)
     ico = _resource("icon.ico")
     if os.path.exists(ico):

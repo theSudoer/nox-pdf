@@ -81,7 +81,7 @@ class InlineEditor(QPlainTextEdit):
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.document().setDocumentMargin(1)
         self.setStyleSheet(
-            f"QPlainTextEdit {{ background: rgba(255,255,255,240); color: {color.name()}; border: 1px solid {theme.ACCENT};"
+            f"QPlainTextEdit {{ background: #ffffff; color: {color.name()}; border: 1px solid {theme.ACCENT};"
             f" border-radius: 2px; padding: 0; selection-background-color: #a9bcff; selection-color: #000; }}")
         self.textChanged.connect(self.fit)
 

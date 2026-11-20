@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDialog, Q
 
 from . import dialogs, theme
 from .icons import icon
-from .paths import APP_NAME
+from .paths import APP_NAME, settings
 from .lazy import Lazy
 from .settings import ZOOM_UNIT, ToolSettings
 
@@ -182,7 +182,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME)
-        self.qs = QSettings("NoxPDF", "NoxPDF")
+        self.qs = settings()
         self.tool_settings = ToolSettings()
         self.tool_name = "select"
         self._tasks = set()
@@ -471,14 +471,14 @@ class MainWindow(QMainWindow):
         cm.addSeparator()
         cm.addAction("Custom...", self.custom_color)
         self.color_btn.setMenu(cm)
-        tb.addWidget(self.color_btn)
+        self.color_act = tb.addWidget(self.color_btn)
         self.size_btn = QToolButton()
         self.size_btn.setPopupMode(QToolButton.InstantPopup)
         self.size_btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.size_btn.setMinimumWidth(44)
         self.size_btn.setMenu(QMenu(self.size_btn))
         self.size_btn.menu().aboutToShow.connect(self._fill_size_menu)
-        tb.addWidget(self.size_btn)
+        self.size_act = tb.addWidget(self.size_btn)
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -618,19 +618,15 @@ class MainWindow(QMainWindow):
 
     def _update_style_buttons(self):
         n = self.tool_name
+        has_doc = bool(getattr(self, "tabs", None))
         g = self.tool_settings.group(n)
-        has_color = g in self.tool_settings.colors
         self.color_btn.setIcon(self._swatch(self.tool_settings.color(n).name()))
-        self.color_btn.setEnabled(has_color or n == "select")
+        self.color_act.setVisible(has_doc and (g in self.tool_settings.colors or n == "select"))
         if n == "add_text":
             self.size_btn.setText(f"{self.tool_settings.font_size}pt")
-            self.size_btn.setEnabled(True)
         elif n in ("draw", "rect", "ellipse", "arrow"):
             self.size_btn.setText(f"{self.tool_settings.width:g}pt")
-            self.size_btn.setEnabled(True)
-        else:
-            self.size_btn.setText("-")
-            self.size_btn.setEnabled(False)
+        self.size_act.setVisible(has_doc and n in ("add_text", "draw", "rect", "ellipse", "arrow"))
 
     # ================================================================== documents
     def open_dialog(self):
@@ -762,7 +758,9 @@ class MainWindow(QMainWindow):
             w.setEnabled(t is not None)
         if t is None:
             self.page_edit.setText("")
-            self.page_total.setText(" / 0 ")
+            self.page_total.setText("")
+            self.zoom_box.setEditText("")
+        self._update_style_buttons()
         self.tabbar.setVisible(bool(self.tabs))
 
     def _show_zoom(self, z):

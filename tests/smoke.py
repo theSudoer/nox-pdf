@@ -8,6 +8,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["NOXPDF_PROFILE"] = "NoxPDF-test"
 
 import pymupdf
 from PySide6.QtCore import QPointF, QRectF
