@@ -117,9 +117,16 @@ i0 = next(i for i, x in enumerate(ws) if x[4] == "28")
 i1 = next(i for i, x in enumerate(ws) if x[4] == "2027.")
 v.set_selection((0, i0), (0, i1))
 v.markup_selection("underline", QColor("#3aa0ff"))
-v.add_shape("ellipse", 0, QPointF(395, 386), QPointF(470, 410), QColor("#ff4d4d"), 1.8)
-v.add_ink(0, [QPointF(476, 392), QPointF(500, 372), QPointF(520, 362), QPointF(540, 358)], QColor("#ff4d4d"), 1.8)
-v.add_freetext(0, QPointF(470, 335), "Check with finance", QColor("#ff4d4d"), 11)
+# circle the "Amount" header, measured from the page so it sits exactly on the word
+ax0, ay0, ax1, ay1 = next(x[:4] for x in v.words(0) if x[4] == "Amount")
+cx, cy = (ax0 + ax1) / 2, (ay0 + ay1) / 2
+rx, ry = (ax1 - ax0) / 2 + 12, (ay1 - ay0) / 2 + 6
+red = QColor("#ff4d4d")
+v.add_shape("ellipse", 0, QPointF(cx - rx, cy - ry), QPointF(cx + rx, cy + ry), red, 1.6)
+# note above and to the right, with a straight arrow ending on the ellipse's upper-right edge
+note_x, note_y = cx + 24, cy - 62
+v.add_freetext(0, QPointF(note_x, note_y), "Check with finance", red, 11)
+v.add_shape("arrow", 0, QPointF(note_x + 14, note_y + 18), QPointF(cx + rx * 0.72, cy - ry * 0.72), red, 1.6)
 v.add_note(0, pymupdf.Point(560, 140), "Scope approved by Sam", QColor("#ffd84d"))
 v.insert_image(0, QRectF(58, sig_y + 6, 210, 42), sig)
 p0 = d.doc[0]
