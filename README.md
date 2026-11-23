@@ -118,6 +118,9 @@ py -3 -m venv .venv
 # headless feature test: 29 checks across editing, pages, security and conversions
 .venv\Scripts\python tests\make_sample.py tests\sample.pdf
 .venv\Scripts\python tests\smoke.py tests\sample.pdf tests\out
+
+# flat-form detection + filling, driven through the UI
+.venv\Scripts\python tests\form_fill.py tests\flat_form.pdf tests\out
 # flat-form detection + filling through the UI
 .venv\Scripts\python testsorm_fill.py testslat_form.pdf tests\out
 ```
