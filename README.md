@@ -40,8 +40,8 @@ Draw your signature with the mouse or type it in a handwriting font. Nox keeps i
 ### Hide things properly
 **Erase** works like white-out, but it actually deletes the text and graphics underneath instead of covering them. **Redact** does the same in black. Copying, searching or extracting text from that area afterwards finds nothing.
 
-### Fill forms
-Text fields, checkboxes, radio buttons and dropdowns are highlighted the way Acrobat does it. Click one and type.
+### Fill forms, even the ones that aren't fillable
+Real form fields are highlighted the way Acrobat does it: click one and type. Many official forms (tax forms, HR starter packs) are just drawn boxes with no fields at all. Open one and Nox offers to **Make fillable**: it finds the empty boxes and turns them into fields. Write-in boxes become text fields, date and ID cells become one-character-per-box fields that jump ahead as you type, and lone squares become tick boxes that mark an **X**. Press Tab to move to the next box.
 
 ### Pages
 Drag thumbnails to reorder. Rotate, delete, duplicate, insert blank pages, insert pages from any file, or pull a range out into a new PDF.
@@ -118,6 +118,8 @@ py -3 -m venv .venv
 # headless feature test: 29 checks across editing, pages, security and conversions
 .venv\Scripts\python tests\make_sample.py tests\sample.pdf
 .venv\Scripts\python tests\smoke.py tests\sample.pdf tests\out
+# flat-form detection + filling through the UI
+.venv\Scripts\python testsorm_fill.py testslat_form.pdf tests\out
 ```
 </details>
 

@@ -349,6 +349,8 @@ class MainWindow(QMainWindow):
         self.a_watermark = A("Add watermark...", self.watermark)
         self.a_pagenum = A("Add page numbers...", self.page_numbers)
         self.a_flatten = A("Flatten annotations and forms", self.flatten)
+        self.a_fillable = A("Make form fillable (detect boxes)", lambda: self.make_fillable(), None, "edit_text",
+                            tip="Turn the empty boxes of a flat form into fields you can click and type in")
         self.a_to_word = A("To Word (.docx)...", self.export_word, None, "word")
         self.a_to_excel = A("To Excel (.xlsx)...", self.export_excel)
         self.a_to_img = A("To images (PNG / JPG)...", self.export_images, None, "image")
@@ -416,6 +418,8 @@ class MainWindow(QMainWindow):
         m.addActions([self.a_merge, self.a_split, self.a_compress])
         m.addSeparator()
         m.addActions([self.a_protect, self.a_unprotect])
+        m.addSeparator()
+        m.addActions([self.a_fillable])
         m.addSeparator()
         m.addActions([self.a_watermark, self.a_pagenum, self.a_flatten])
 
@@ -717,7 +721,38 @@ class MainWindow(QMainWindow):
         else:
             self.choose_tool("select")
         v.setFocus()
+        QTimer.singleShot(250, lambda t=tab: self._suggest_form(t))
         return True
+
+    # ================================================================== flat forms
+    def _suggest_form(self, tab):
+        """Offer to make a flat form fillable when it has empty boxes but no fields."""
+        if tab not in self.tabs or tab.d.page_count > 40:
+            return
+        from . import formdetect
+        doc = tab.d.doc
+        if formdetect.has_fields(doc):
+            return
+        try:
+            n = sum(len(formdetect.detect(doc[i])[0]) for i in range(min(doc.page_count, 12)))
+        except Exception:
+            return
+        if n >= 3:
+            self.toast.show_msg(f"This looks like a form with {n} boxes to fill in", "Make fillable",
+                                lambda: self.make_fillable(tab), ms=15000)
+
+    def make_fillable(self, tab=None):
+        tab = tab or self.tab()
+        if not tab or tab not in self.tabs:
+            return
+        from . import formdetect
+        with tab.d.edit(None):
+            n = formdetect.apply(tab.d.doc)
+        if n:
+            self.choose_tool("select")
+            self.msg(f"Added {n} fields. Click a box to type, Tab jumps to the next one")
+        else:
+            self.msg("No empty boxes found to turn into fields")
 
     def _retitle(self, tab):
         if tab not in self.tabs:

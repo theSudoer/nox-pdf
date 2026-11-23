@@ -70,6 +70,9 @@ class InlineEditor(QPlainTextEdit):
         self.single = single
         self.min_w = 40
         self._done = False
+        self.nav = 0            # +1 / -1 when closed with Tab / Shift+Tab (form filling)
+        self.maxlen = 0
+        self.auto_next = False  # comb boxes jump to the next field once full
         f = QFont(family)
         f.setBold(bold)
         f.setItalic(italic)
@@ -84,6 +87,28 @@ class InlineEditor(QPlainTextEdit):
             f"QPlainTextEdit {{ background: #ffffff; color: {color.name()}; border: 1px solid {theme.ACCENT};"
             f" border-radius: 2px; padding: 0; selection-background-color: #a9bcff; selection-color: #000; }}")
         self.textChanged.connect(self.fit)
+        self.textChanged.connect(self._limit)
+
+    def _limit(self):
+        if not self.maxlen:
+            return
+        t = self.toPlainText()
+        if len(t) > self.maxlen:
+            self.blockSignals(True)
+            self.setPlainText(t[:self.maxlen])
+            self.moveCursor(QTextCursor.End)
+            self.blockSignals(False)
+            t = t[:self.maxlen]
+        if self.auto_next and len(t) == self.maxlen:
+            self.nav = 1
+            QTimer.singleShot(0, lambda: self.finish(True))
+
+    def event(self, e):
+        if e.type() == e.Type.KeyPress and e.key() in (Qt.Key_Tab, Qt.Key_Backtab) and self.single:
+            self.nav = -1 if (e.key() == Qt.Key_Backtab or e.modifiers() & Qt.ShiftModifier) else 1
+            self.finish(True)
+            return True
+        return super().event(e)
 
     def set_px(self, px):
         f = self.font()
@@ -162,6 +187,7 @@ class Viewer(QGraphicsView):
         self.annot_sel = None       # (pno, xref, type)
         self._annot_frame = None
         self._ed = None
+        self._ed_nav = 0
         self._pan = None
         self._space = False
         self.tool = None
@@ -826,15 +852,28 @@ class Viewer(QGraphicsView):
 
         def apply(val):
             with self.d.edit([pno]):
-                for ww in self.doc[pno].widgets():
+                page = self.doc[pno]
+                for ww in page.widgets():
                     if ww.xref == xref:
+                        if t == pymupdf.PDF_WIDGET_TYPE_TEXT and page.get_text("text", clip=ww.rect).strip():
+                            # hide grey hint text ("Postcode") under a filled-in box
+                            ww.fill_color = (1, 1, 1) if val else None
                         ww.field_value = val
                         ww.update()
                         break
 
         if t == pymupdf.PDF_WIDGET_TYPE_CHECKBOX:
+            # flip the appearance state directly, keeping the form's own tick / cross drawing
             on = w.field_value not in (False, "Off", "", None)
-            apply(False if on else w.on_state())
+            state = "Off" if on else (w.on_state() or "Yes")
+            with self.d.edit([pno]):
+                doc = self.doc
+                doc.xref_set_key(xref, "AS", f"/{state}")
+                par = doc.xref_get_key(xref, "Parent")
+                targets = {xref} | ({int(par[1].split()[0])} if par[0] == "xref" else set())
+                for tx in targets:  # field value lives on the parent; keep any copy on the widget in step
+                    if tx != xref or doc.xref_get_key(xref, "V")[0] != "null" or par[0] != "xref":
+                        doc.xref_set_key(tx, "V", f"/{state}")
         elif t == pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON:
             apply(w.on_state())
         elif t in (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, pymupdf.PDF_WIDGET_TYPE_LISTBOX):
@@ -850,17 +889,56 @@ class Viewer(QGraphicsView):
             r = self.pdf_rect_to_disp(pno, w.rect)
             fs = w.text_fontsize or min(12.0, r.height() * 0.7)
             multi = bool(w.field_flags & 4096)
-            cur = w.field_value or ""
-            self.open_editor(pno, r, str(cur), not multi, QColor("#000"), "Arial", fs,
-                             lambda text: text != cur and apply(text))
+            maxlen = w.text_maxlen or 0
+            comb = bool(w.field_flags & pymupdf.PDF_TX_FIELD_IS_COMB)
+            cur = str(w.field_value or "")
+
+            def done(text):
+                nav = self._ed_nav
+                if text != cur:
+                    apply(text)
+                if nav:
+                    QTimer.singleShot(0, lambda: self.goto_field(pno, xref, nav))
+            self.open_editor(pno, r, cur, not multi, QColor("#000"), "Arial", fs, done,
+                             maxlen=maxlen, auto_next=comb and maxlen > 0)
+            if not getattr(self, "_tab_hint", False):
+                self._tab_hint = True
+                self.message.emit("Tip: Tab jumps to the next box")
         elif t == pymupdf.PDF_WIDGET_TYPE_SIGNATURE:
             self.message.emit("Use the Sign tool to place a signature")
 
+    def text_fields(self):
+        """[(pno, xref)] of fillable text boxes in tab order."""
+        out = []
+        for p in range(self.doc.page_count):
+            for w in self.doc[p].widgets():
+                if w.field_type == pymupdf.PDF_WIDGET_TYPE_TEXT and not (w.field_flags & 1):  # skip read-only
+                    out.append((p, w.xref))
+        return out
+
+    def goto_field(self, pno, xref, step):
+        fields = self.text_fields()
+        if (pno, xref) not in fields:
+            return
+        i = fields.index((pno, xref)) + step
+        if not 0 <= i < len(fields):
+            return
+        p, x = fields[i]
+        page = self.doc[p]
+        for w in page.widgets():
+            if w.xref == x:
+                w._nox_page = page
+                r = self.pdf_rect_to_disp(p, w.rect)
+                self.ensureVisible(self.pages[p].mapRectToScene(r), 40, 120)
+                self.edit_widget(p, w)
+                return
+
     # ------------------------------------------------------------ inline editor
     def open_editor(self, pno, disp_rect: QRectF, text, single, color, family, size_pt, on_commit,
-                    bold=False, italic=False):
+                    bold=False, italic=False, maxlen=0, auto_next=False):
         self.close_editor(True)
         ed = InlineEditor(self.viewport(), text, single, color, family, bold, italic)
+        ed.maxlen, ed.auto_next = maxlen, auto_next
         self._ed = {"w": ed, "pno": pno, "rect": QRectF(disp_rect), "size": size_pt, "cb": on_commit}
         ed.committed.connect(lambda t, e=ed: self._editor_done(e, t))
         ed.cancelled.connect(lambda e=ed: self._editor_done(e, None))
@@ -885,6 +963,7 @@ class Viewer(QGraphicsView):
             return
         cb = self._ed["cb"]
         self._ed = None
+        self._ed_nav = ed.nav
         ed.hide()
         ed.deleteLater()
         self.setFocus()
