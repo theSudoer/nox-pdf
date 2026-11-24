@@ -3,14 +3,13 @@ import os
 import re
 import time
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QRadioButton, QSpinBox,
+                               QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from . import theme
 from .paths import signatures_dir
 
 
@@ -129,7 +128,8 @@ def parse_ranges(text, n):
             a = b = int(part)
         else:
             raise ValueError(f"Bad page range: {part}")
-        a, b = max(1, a), min(n, b)
+        if not (1 <= a <= n and 1 <= b <= n):
+            raise ValueError(f"Pages must be between 1 and {n}: {part}")
         out.extend(range(a - 1, b) if a <= b else range(a - 1, b - 2, -1))
     return out
 

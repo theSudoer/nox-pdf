@@ -106,8 +106,17 @@ def resolve(doc, page, span: dict, text: str) -> dict:
                 return {"fontname": alias, "fontfile": path}
         except Exception:
             pass
-    # 3. base-14 fallback
-    return {"fontname": _base14(span.get("flags", 0), raw)}
+    # 3. base-14 fallback, when it can draw every character
+    b14 = _base14(span.get("flags", 0), raw)
+    try:
+        if _covers(pymupdf.Font(b14), text):
+            return {"fontname": b14}
+    except Exception:
+        return {"fontname": b14}
+    # 4. Unicode fallback (CJK, Greek, Cyrillic, symbols) so no character turns into a dot
+    uni = pymupdf.Font("cjk")
+    page.insert_font(fontname="NxUni", fontbuffer=uni.buffer)
+    return {"fontname": "NxUni"}
 
 
 def qt_family(span_font: str) -> str:

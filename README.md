@@ -56,6 +56,9 @@ Drag thumbnails to reorder. Rotate, delete, duplicate, insert blank pages, inser
 
 You don't need a separate "convert" step to get files *into* PDF: just open a `.docx` or a photo and it opens as a PDF.
 
+### Sized to the page
+Open a document and the window shapes itself around it: tall for a portrait page, wide for a landscape page or a slide, with the whole first page in view. It stays on screen, leaves a maximized window alone, and on a small laptop screen it picks a readable width instead. **Ctrl+3** does it again whenever you like, and **View → Size window to each document** turns it off.
+
 ### And the rest
 Combine any mix of files into one PDF · split by page count or ranges · compress (shrinks image-heavy files a lot) · AES-256 password protection · watermarks · page numbers · flatten · document properties · find (Ctrl+F) · print · tabs · drag-and-drop · opening a second file adds a tab to the window you already have open.
 
@@ -92,6 +95,7 @@ Single keys switch tools, and Space-drag pans with any tool.
 | Rectangle / Ellipse / Arrow | `R` / `O` / `A` | | Rotate page | `Ctrl+R` / `Ctrl+Shift+R` |
 | Note / Image / Sign | `N` / `I` / `S` | | Thumbnails | `F4` |
 | Erase / Redact | `W` / `B` | | Full screen | `F11` |
+| | | | Fit window to page | `Ctrl+3` |
 
 ## 🎨 Themes
 
@@ -115,14 +119,15 @@ py -3 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m noxpdf [file.pdf]
 
-# headless feature test: 29 checks across editing, pages, security and conversions
+# headless feature test: 35 checks across editing, pages, security and conversions
 .venv\Scripts\python tests\make_sample.py tests\sample.pdf
 .venv\Scripts\python tests\smoke.py tests\sample.pdf tests\out
 
 # flat-form detection + filling, driven through the UI
 .venv\Scripts\python tests\form_fill.py tests\flat_form.pdf tests\out
-# flat-form detection + filling through the UI
-.venv\Scripts\python testsorm_fill.py testslat_form.pdf tests\out
+
+# window sizing for portrait, landscape and slide pages
+.venv\Scripts\python tests\window_fit.py tests\out
 ```
 </details>
 
@@ -144,6 +149,6 @@ py -3 -m venv .venv
 
 ## License
 
-Nox PDF uses PyMuPDF, which is licensed under **AGPL-3.0**. That's fine for personal use. If you distribute Nox PDF, the source has to be available under the AGPL too.
+Nox PDF is free software under the **GNU AGPL-3.0**: see [LICENSE](LICENSE). It builds on PyMuPDF, which is AGPL-3.0 too, so if you distribute a modified version, its source has to be available under the same licence.
 
 <p align="center"><sub>Made by <a href="https://github.com/theSudoer">theSudoer</a></sub></p>

@@ -7,7 +7,6 @@ os.environ["QT_QPA_FONTDIR"] = os.path.join(os.environ.get("WINDIR", r"C:\Window
 from noxpdf import theme
 theme.set_palette(sys.argv[1])
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QColor
 app = QApplication(sys.argv)
 theme.apply(app)
 from noxpdf.mainwindow import MainWindow

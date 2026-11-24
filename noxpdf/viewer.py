@@ -4,8 +4,8 @@ import math
 import re
 
 import pymupdf
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QFont, QFontMetricsF, QGuiApplication, QImage,
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetricsF, QGuiApplication, QImage,
                            QPainter, QPainterPath, QPen, QPixmap, QTextCursor)
 from PySide6.QtWidgets import (QFrame, QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsView, QMenu, QMessageBox, QPlainTextEdit)
@@ -241,7 +241,7 @@ class Viewer(QGraphicsView):
             self.tops.append(y)
             y += r.height + GAP
             maxw = max(maxw, r.width)
-        self.scene_.setSceneRect(-maxw / 2 - GAP * 2, 0, maxw + GAP * 4, y)
+        self.scene_.setSceneRect(-maxw / 2 - GAP, 0, maxw + GAP * 2, y)
         self._maxw = maxw
         self._cur = -1
         if self.fit_mode:
@@ -355,13 +355,15 @@ class Viewer(QGraphicsView):
     def _apply_fit(self):
         if not self.pages:
             return
-        vw = self.viewport().width() - 2 * GAP
-        vh = self.viewport().height() - 2 * GAP
+        # The gap around pages is in scene units, so it scales with the zoom too. Fitting
+        # page + gap (with a few pixels' slack, as Qt rounds the scene edges outwards) keeps
+        # the horizontal scrollbar away.
+        vw, vh = self.viewport().width() - 4, self.viewport().height() - 4
         if self.fit_mode == "width":
-            z = vw / self._maxw
+            z = vw / (self._maxw + 2 * GAP)
         else:
             it = self.pages[self.current_page]
-            z = min(vw / it.w, vh / it.h)
+            z = min(vw / (it.w + 2 * GAP), vh / (it.h + 2 * GAP))
         cur = self.current_page
         self.set_zoom(z, fit=self.fit_mode)
         if self.fit_mode == "page":
@@ -691,6 +693,7 @@ class Viewer(QGraphicsView):
                     self.scene_.removeItem(it)
             lst.clear()
         self.sel = None
+        self.hits, self.hit_idx, self._last_term = [], -1, None
         if self._annot_frame is not None and self._annot_frame.scene():
             self.scene_.removeItem(self._annot_frame)
         self._annot_frame = None
@@ -1108,6 +1111,7 @@ class Viewer(QGraphicsView):
             page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
                                   text=pymupdf.PDF_REDACT_TEXT_REMOVE)
             if text.strip():
+                text = text.replace("\xa0", " ")  # fallback fonts often lack a no-break space glyph
                 kw = fonts.resolve(self.doc, page, span, text)
                 page.insert_text(origin, text, fontsize=span["size"], color=color, **kw)
 

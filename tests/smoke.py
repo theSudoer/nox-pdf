@@ -79,6 +79,22 @@ txt = d.doc[0].get_text()
 check("line replaced", "edited in place" in txt and "lazy dog" not in txt)
 check("neighbour line intact", "Second line of body text" in txt)
 
+# --- edit with characters no base-14 font has: must not turn into dots
+ln = next(l for l in v.lines(0) if "Second line" in l["text"])
+v.replace_line(0, ln, ln["text"] + " 日本 Ωж")
+check("unicode line edit kept", "日本 Ωж" in d.doc[0].get_text())
+d.undo()
+
+# --- page ranges reject pages that don't exist
+from noxpdf import dialogs
+check("ranges ok", dialogs.parse_ranges("1-2, 5, 4-3", 5) == [0, 1, 4, 3, 2])
+for bad in ("0", "6", "7-9", "3-0"):
+    try:
+        dialogs.parse_ranges(bad, 5)
+        check(f"range {bad} rejected", False)
+    except ValueError:
+        check(f"range {bad} rejected", True)
+
 # --- free text, ink, shapes, note
 v.add_freetext(0, QPointF(300, 500), "Hello from Nox", QColor("#d22"), 14)
 v.add_ink(0, [QPointF(100, 600), QPointF(150, 620), QPointF(200, 590)], QColor("#22d"), 2)
@@ -118,7 +134,6 @@ v.redact_area(1, [pymupdf.Rect(60, 60, 300, 90)], (1, 1, 1))
 check("erase removed text", "Page 2" not in d.doc[1].get_text())
 
 # --- image insert (rotated page)
-import tempfile
 png = os.path.join(outdir, "stamp.png")
 pm = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 30), False)
 pm.clear_with(200)

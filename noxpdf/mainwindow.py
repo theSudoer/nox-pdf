@@ -1,7 +1,7 @@
 """Main window: menus, toolbar, tabs, home screen and all document-level commands."""
 import os
 
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap)
 from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog,
@@ -98,7 +98,7 @@ class Toast(QFrame):
 
 
 class DocTab(QWidget):
-    def __init__(self, d: Document, settings, win):
+    def __init__(self, d, settings, win):
         super().__init__()
         from .sidebar import ThumbPanel
         from .viewer import Viewer
@@ -252,6 +252,9 @@ class MainWindow(QMainWindow):
             prog.reset()
             prog.deleteLater()
             self._tasks.discard(t)
+            t.fn = t.a = t.kw = None  # drop the document copy the worker was given
+            t.wait()
+            t.deleteLater()
             QApplication.restoreOverrideCursor()
 
         def ok(result):
@@ -334,6 +337,10 @@ class MainWindow(QMainWindow):
         self.a_thumbs.setCheckable(True)
         self.a_thumbs.setChecked(self.qs.value("thumbs", "true") == "true")
         self.a_full = A("Full screen", self.toggle_full, "F11", doc=False)
+        self.a_fitwin = A("Fit window to page", lambda: self.fit_window_to(), "Ctrl+3")
+        self.a_autosize = A("Size window to each document", self._toggle_autosize, doc=False)
+        self.a_autosize.setCheckable(True)
+        self.a_autosize.setChecked(self.qs.value("autosize", "true") == "true")
         self.a_rot_r = A("Rotate right", lambda: self.rotate(90), "Ctrl+R", "rotate_cw")
         self.a_rot_l = A("Rotate left", lambda: self.rotate(-90), "Ctrl+Shift+R", "rotate_ccw")
         self.a_del_pages = A("Delete pages", self.delete_pages, None, "trash")
@@ -398,6 +405,8 @@ class MainWindow(QMainWindow):
         m.addActions([self.a_zin, self.a_zout, self.a_z100, self.a_fitw, self.a_fitp])
         m.addSeparator()
         m.addActions([self.a_thumbs, self.a_full])
+        m.addSeparator()
+        m.addActions([self.a_fitwin, self.a_autosize])
         tm = m.addMenu("Theme")
         grp = QActionGroup(self)
         for key in theme.PALETTES:
@@ -693,6 +702,7 @@ class MainWindow(QMainWindow):
             d.set_dirty(True)
         tab = DocTab(d, self.tool_settings, self)
         tab.thumbs.setVisible(self.a_thumbs.isChecked())
+        first = not self.tabs
         v = tab.viewer
         v.message.connect(self.msg)
         v.zoom_changed.connect(lambda z, t=tab: t is self.tab() and self._show_zoom(z))
@@ -721,8 +731,60 @@ class MainWindow(QMainWindow):
         else:
             self.choose_tool("select")
         v.setFocus()
+        if first and self.a_autosize.isChecked():
+            QTimer.singleShot(0, lambda t=tab: self.fit_window_to(t))
         QTimer.singleShot(250, lambda t=tab: self._suggest_form(t))
         return True
+
+    # ================================================================== window sizing
+    def fit_window_to(self, tab=None):
+        """Size the window around the document's first page, so the page sits in it without
+        wasted canvas. Portrait pages get a tall, narrower window, landscape pages a wide one.
+        Leaves a maximized or full-screen window alone."""
+        tab = tab or self.tab()
+        if not tab or tab not in self.tabs or tab is not self.tab():
+            return
+        if self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen | Qt.WindowMinimized):
+            return
+        from .viewer import GAP
+        v = tab.viewer
+        if not v.pages:
+            return
+        scr = self.screen() or QApplication.primaryScreen()
+        avail = scr.availableGeometry()
+        frame_w = self.frameGeometry().width() - self.width()
+        frame_h = self.frameGeometry().height() - self.height()
+        # everything around the page canvas: menus, toolbar, tabs, thumbnails, scrollbar
+        sb = v.verticalScrollBar().sizeHint().width()
+        chrome_w = self.width() - v.viewport().width() + (0 if v.verticalScrollBar().isVisible() else sb)
+        chrome_h = self.height() - v.viewport().height()
+        max_w = avail.width() * 0.94 - frame_w
+        max_h = avail.height() * 0.96 - frame_h
+        # page size including the gap around it, which scales with the zoom
+        pw, ph = v.pages[0].w + 2 * GAP, v.pages[0].h + 2 * GAP
+        room_w, room_h = max_w - chrome_w, max_h - chrome_h
+        z = min(room_w / pw, room_h / ph, 1.25 * ZOOM_UNIT)
+        if z < 0.7 * ZOOM_UNIT:
+            # Small screen: a whole page would be too small to read. Go as large as the
+            # screen allows and read the page by scrolling at a comfortable width.
+            z = min(room_w / pw, ZOOM_UNIT)
+            w, h = pw * z + chrome_w, max_h
+            mode = "width"
+        else:
+            w, h = pw * z + chrome_w, ph * z + chrome_h
+            mode = "page"
+        # never narrower than the toolbar, so no tool gets pushed into the overflow menu
+        w = max(w, self.toolbar.sizeHint().width() + frame_w, 720)
+        w, h = int(min(w, max_w)), int(min(max(h, 560), max_h))
+        # keep the window centred where it was, then pull it fully onto the screen
+        c = self.frameGeometry().center()
+        x = min(max(c.x() - (w + frame_w) // 2, avail.left()), avail.right() + 1 - (w + frame_w))
+        y = min(max(c.y() - (h + frame_h) // 2, avail.top()), avail.bottom() + 1 - (h + frame_h))
+        self.move(x, y)
+        self.resize(w, h)
+        v.fit_mode = mode
+        v._apply_fit()
+        v.go_to(0)
 
     # ================================================================== flat forms
     def _suggest_form(self, tab):
@@ -878,6 +940,12 @@ class MainWindow(QMainWindow):
         for t in self.tabs:
             t.thumbs.setVisible(on)
 
+    def _toggle_autosize(self):
+        on = self.a_autosize.isChecked()
+        self.qs.setValue("autosize", "true" if on else "false")
+        if on and len(self.tabs) == 1:
+            self.fit_window_to()
+
     def set_theme(self, key):
         self.qs.setValue("theme", key)
         self.msg(f"{key.capitalize()} theme applies next time Nox PDF starts")
@@ -925,6 +993,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _confirm_close(self, tab):
+        tab.viewer.close_editor(True)  # text still in an open editor counts as a change
         if not tab.d.dirty:
             return True
         self.tabbar.setCurrentIndex(self.tabs.index(tab))
@@ -974,6 +1043,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         printer = QPrinter(QPrinter.HighResolution)
         printer.setDocName(t.d.title)
@@ -1096,6 +1166,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         mode = dialogs.combo([("Every N pages", "n"), ("One file per page", "each"), ("Custom ranges", "ranges")])
         n = dialogs.spin(1, 9999, 1)
         rng = dialogs.line("", "e.g. 1-3; 4-10; 11-")
@@ -1140,6 +1211,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         level = dialogs.combo([("Balanced - images to 150 dpi", 150), ("Small - images to 96 dpi", 96),
                                ("Smallest - images to 72 dpi", 72), ("Lossless only - clean up", 0)])
         dlg = dialogs.FormDialog(self, "Compress PDF", [("dpi", "Level", level)], "Compress")
@@ -1309,6 +1381,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         out = self._save_path("Export to Word", f"{self._stem()}.docx", "Word document (*.docx)")
         if out:
             self.run_task("Converting to Word...", convert.pdf_to_docx, t.d.to_bytes(), out,
@@ -1318,6 +1391,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         out = self._save_path("Export to Excel", f"{self._stem()}.xlsx", "Excel workbook (*.xlsx)")
         if not out:
             return
@@ -1330,6 +1404,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         dlg = dialogs.FormDialog(self, "Export pages as images", [
             ("fmt", "Format", dialogs.combo([("PNG", "png"), ("JPG", "jpg")])),
             ("dpi", "Resolution", dialogs.spin(36, 600, 150, " dpi")),
@@ -1355,6 +1430,7 @@ class MainWindow(QMainWindow):
         t = self.tab()
         if not t:
             return
+        t.viewer.close_editor(True)
         names = {"txt": "Text (*.txt)", "md": "Markdown (*.md)"}
         out = self._save_path("Export", f"{self._stem()}.{ext}", names[ext])
         if not out:

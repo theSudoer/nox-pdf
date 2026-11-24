@@ -31,6 +31,9 @@ class Document(QObject):
             # keep protection when saving
             self.user_pw = password
             self.owner_pw = password
+        if self.doc.page_count == 0:
+            self.doc.close()
+            raise ValueError("This PDF has no pages.")
         self._undo: list[bytes] = []
         self._redo: list[bytes] = []
         self.dirty = False
@@ -123,8 +126,15 @@ class Document(QObject):
         if not path:
             raise ValueError("No path")
         tmp = path + ".noxtmp"
-        self.doc.save(tmp, **self.save_kwargs())
-        os.replace(tmp, path)
+        try:
+            self.doc.save(tmp, **self.save_kwargs())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
         self.path = path
         self.set_dirty(False)
 
