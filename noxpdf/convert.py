@@ -86,6 +86,8 @@ def _office_to_pdf_com(k, src, dst):
     with _Com():
         app = win32com.client.DispatchEx(_PROGID[k])
         try:
+            # automation defaults to running macros with no prompt; never run a converted file's code
+            app.AutomationSecurity = 3  # msoAutomationSecurityForceDisable
             if k == "word":
                 app.Visible = False
                 app.DisplayAlerts = 0

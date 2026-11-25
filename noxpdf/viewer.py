@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (QFrame, QGraphicsItem, QGraphicsPathItem, QGraphi
 from . import fonts, theme
 from .settings import ZOOM_UNIT, ToolSettings  # noqa: F401  (re-exported)
 
+SAFE_LINK_SCHEMES = {"http", "https", "mailto"}
+
 GAP = 14.0
 MAX_BASE_PX = 9_000_000      # largest full-page pixmap; above that, render a sharp detail tile of the visible area
 ANNOT_SKIP = {pymupdf.PDF_ANNOT_WIDGET, pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_POPUP}
@@ -754,9 +756,16 @@ class Viewer(QGraphicsView):
         if kind in (pymupdf.LINK_GOTO, pymupdf.LINK_NAMED) and ln.get("page", -1) >= 0:
             self.go_to(ln["page"])
         elif kind == pymupdf.LINK_URI and ln.get("uri"):
-            uri = ln["uri"]
-            if QMessageBox.question(self, "Open link", f"This document wants to open:\n\n{uri}\n\nOpen it?") == QMessageBox.Yes:
-                QDesktopServices.openUrl(QUrl(uri))
+            uri = ln["uri"].strip()
+            if uri.lower().startswith("www."):
+                uri = "https://" + uri
+            url = QUrl(uri, QUrl.StrictMode)
+            # only web and mail links: file://, UNC paths and ms-*/search-ms: handlers can run
+            # programs or leak the Windows login hash, so a document never gets to open them
+            if not url.isValid() or url.scheme().lower() not in SAFE_LINK_SCHEMES:
+                self.message.emit("Only web and email links are opened")
+            elif QMessageBox.question(self, "Open link", f"This document wants to open:\n\n{url.toDisplayString()}\n\nOpen it?") == QMessageBox.Yes:
+                QDesktopServices.openUrl(url)
         elif kind == pymupdf.LINK_GOTOR:
             self.message.emit("Links to other files are not followed")
 

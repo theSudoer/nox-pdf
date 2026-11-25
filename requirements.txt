@@ -1,5 +1,6 @@
-PySide6-Essentials>=6.8
-pymupdf>=1.26
-pdf2docx>=0.5.8
-openpyxl>=3.1
-pywin32>=306; sys_platform == "win32"
+# compatible-release bounds: bug-fix updates install, a breaking major/minor jump does not
+PySide6-Essentials~=6.12
+pymupdf~=2.1
+pdf2docx~=0.5.13
+openpyxl~=3.1.5
+pywin32>=312; sys_platform == "win32"

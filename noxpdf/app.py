@@ -58,6 +58,7 @@ def main():
     win.show()
 
     server = QLocalServer()
+    server.setSocketOptions(QLocalServer.UserAccessOption)  # only this Windows user can talk to it
     QLocalServer.removeServer(SERVER)
     server.listen(SERVER)
 
