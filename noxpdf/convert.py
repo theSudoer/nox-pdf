@@ -2,6 +2,7 @@
 import html as _html
 import io
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -11,11 +12,11 @@ import tempfile
 import pymupdf
 
 WORD = {".doc", ".docx", ".docm", ".dot", ".dotx", ".rtf", ".odt", ".wpd"}
-EXCEL = {".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".csv"}
+EXCEL = {".xls", ".xlsx", ".xlsm", ".xlsb", ".ods"}
 POWERPOINT = {".ppt", ".pptx", ".pptm", ".pps", ".ppsx", ".odp"}
 MUPDF = {".xps", ".oxps", ".epub", ".mobi", ".fb2", ".cbz", ".svg"}
 IMAGES = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".jxr", ".pnm", ".pbm", ".jp2", ".jpx"}
-TEXT = {".txt", ".md", ".log", ".ini", ".json", ".xml", ".py", ".yaml", ".yml"}
+TEXT = {".txt", ".md", ".log", ".ini", ".json", ".xml", ".py", ".yaml", ".yml", ".csv"}  # csv as text: Excel would evaluate its formulas
 HTML = {".html", ".htm"}
 
 ALL_EXT = {".pdf"} | WORD | EXCEL | POWERPOINT | MUPDF | IMAGES | TEXT | HTML
@@ -48,6 +49,8 @@ def kind(path):
 
 
 # ------------------------------------------------------------------ office helpers
+# a wrong password makes Office raise an error instead of showing a hidden prompt that hangs the app
+_NO_PASSWORD = "nox"
 _PROGID = {"word": "Word.Application", "excel": "Excel.Application", "powerpoint": "PowerPoint.Application"}
 
 
@@ -91,8 +94,12 @@ def _office_to_pdf_com(k, src, dst):
             if k == "word":
                 app.Visible = False
                 app.DisplayAlerts = 0
+                try:
+                    app.Options.UpdateLinksAtOpen = False  # no fetching linked files or remote content
+                except Exception:
+                    pass
                 doc = app.Documents.Open(src, ConfirmConversions=False, ReadOnly=True, AddToRecentFiles=False,
-                                         Visible=False, NoEncodingDialog=True)
+                                         PasswordDocument=_NO_PASSWORD, Visible=False, NoEncodingDialog=True)
                 try:
                     doc.ExportAsFixedFormat(OutputFileName=dst, ExportFormat=17, OptimizeFor=0,
                                             CreateBookmarks=1, DocStructureTags=True)
@@ -101,7 +108,11 @@ def _office_to_pdf_com(k, src, dst):
             elif k == "excel":
                 app.Visible = False
                 app.DisplayAlerts = False
-                wb = app.Workbooks.Open(src, UpdateLinks=0, ReadOnly=True)
+                app.AskToUpdateLinks = False
+                wb = app.Workbooks.Open(src, UpdateLinks=0, ReadOnly=True, Password=_NO_PASSWORD,
+                                        IgnoreReadOnlyRecommended=True, Notify=False)
+                if wb is None:
+                    raise RuntimeError(f"Excel could not open {os.path.basename(src)} (is it password-protected?)")
                 try:
                     wb.ExportAsFixedFormat(0, dst)
                 finally:
@@ -116,8 +127,21 @@ def _office_to_pdf_com(k, src, dst):
             app.Quit()
 
 
+_OOXML = {".docx", ".docm", ".dotx", ".xlsx", ".xlsm", ".pptx", ".pptm", ".ppsx"}
+
+
+def _is_encrypted_ooxml(path):
+    """A password-protected .docx/.xlsx/.pptx is an OLE container instead of a zip."""
+    if os.path.splitext(path)[1].lower() not in _OOXML:
+        return False
+    with open(path, "rb") as f:
+        return f.read(8) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
 def office_to_pdf(src, dst):
     src, dst = os.path.abspath(src), os.path.abspath(dst)
+    if _is_encrypted_ooxml(src):
+        raise RuntimeError(f"{os.path.basename(src)} is password-protected. Remove the password in Office first.")
     k = kind(src)
     if office_has(k):
         _office_to_pdf_com(k, src, dst)
@@ -125,7 +149,10 @@ def office_to_pdf(src, dst):
     soffice = find_soffice()
     if soffice:
         with tempfile.TemporaryDirectory() as td:
-            subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", td, src],
+            # a throwaway profile: never hand the job to an open LibreOffice, never use its macro settings
+            profile = pathlib.Path(td, "profile").as_uri()
+            subprocess.run([soffice, f"-env:UserInstallation={profile}", "--headless", "--norestore",
+                            "--convert-to", "pdf", "--outdir", td, src],
                            check=True, timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = os.path.join(td, os.path.splitext(os.path.basename(src))[0] + ".pdf")
             shutil.move(out, dst)

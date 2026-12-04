@@ -74,6 +74,9 @@ def main():
                 files = json.loads(bytes(buf).decode() or "[]")
             except ValueError:
                 files = []
+            if not isinstance(files, list):
+                files = []
+            files = [f for f in files if isinstance(f, str)]
             win.setWindowState((win.windowState() & ~Qt.WindowMinimized) | Qt.WindowActive)
             win.raise_()
             win.activateWindow()
